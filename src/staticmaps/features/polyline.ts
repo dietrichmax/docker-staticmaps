@@ -36,7 +36,8 @@ export default class Polyline {
     this.coords = options.coords
     this.color = options.color ?? "#000000BB"
     this.fill = options.fill
-    this.width = Number.isFinite(options.width) ? Number(options.width) : 3
+    const width = parseFloat(String(options.width))
+    this.width = Number.isFinite(width) ? width : 3
     this.strokeDasharray = normalizeStrokeDasharray(options.strokeDasharray)
 
     // Determine whether it's a polygon or polyline

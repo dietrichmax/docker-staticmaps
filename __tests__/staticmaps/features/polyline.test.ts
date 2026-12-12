@@ -54,6 +54,17 @@ describe("Polyline class", () => {
     expect(poly.type).toBe("polygon")
   })
 
+  test("numeric string width works, because urlencoded POST bodies send every value as a string", () => {
+    const poly = new Polyline({
+      coords: [
+        [1, 2],
+        [3, 4],
+      ],
+      width: "6" as unknown as number,
+    })
+    expect(poly.width).toBe(6)
+  })
+
   test("constructor detects polygon if first and last coords are equal", () => {
     const coords: Coordinate[] = [
       [0, 0],
