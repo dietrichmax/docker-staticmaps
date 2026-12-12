@@ -34,6 +34,20 @@ describe("TileServerConfig", () => {
     const config = new TileServerConfig({})
     expect(config.tileSubdomains).toEqual([])
   })
+
+  it("accepts numeric string opacity, because urlencoded POST bodies send every value as a string", () => {
+    const config = new TileServerConfig({
+      opacity: "0.5" as unknown as number,
+    })
+    expect(config.opacity).toBe(0.5)
+  })
+
+  it("renders non-numeric opacity fully opaque", () => {
+    const config = new TileServerConfig({
+      opacity: "half" as unknown as number,
+    })
+    expect(config.opacity).toBe(1)
+  })
 })
 
 // Mock the outbound fetch used by TileManager
