@@ -2,6 +2,7 @@
   "name": "docker-staticmaps",
   "description": "API for generating static map images",
   "author": "Max Dietrich <mail@mxd.codes>",
+  "license": "AGPL-3.0-or-later",
   "repository": "github:dietrichmax/docker-staticmaps",
   "scripts": {
     "format": "prettier --write .",

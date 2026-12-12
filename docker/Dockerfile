@@ -32,7 +32,7 @@ LABEL org.opencontainers.image.source="https://github.com/dietrichmax/docker-sta
 LABEL org.opencontainers.image.documentation="https://github.com/dietrichmax/docker-staticmaps/blob/main/README.md"
 LABEL org.opencontainers.image.authors="Max Dietrich <mail@mxd.codes>"
 LABEL org.opencontainers.image.vendor="Max Dietrich <mail@mxd.codes>"
-LABEL org.opencontainers.image.licenses=GPL
+LABEL org.opencontainers.image.licenses=AGPL-3.0-or-later
 
 
 # Patch base OS packages and install a font for sharp's SVG text rendering
@@ -47,6 +47,8 @@ COPY --from=build /opt/app/dist ./dist
 COPY --from=build /opt/app/public ./public
 COPY --from=build /opt/app/package*.json ./
 COPY --from=build /opt/app/node_modules ./node_modules
+COPY --from=build /opt/app/LICENSE ./LICENSE
+COPY --from=build /opt/app/src/staticmaps/LICENSE ./licenses/staticmaps-MIT.txt
 
 # Remove npm and add non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup && \

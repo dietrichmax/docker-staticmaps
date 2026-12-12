@@ -47,8 +47,6 @@ Copyright (C) 2026 Max Dietrich
 
 The source code of this project is licensed under the GNU Affero General Public License version 3 or later (AGPL-3.0+).
 
-Portions of this project (in the `staticmaps` folder) were originally based on [staticmaps](https://github.com/StephanGeorg/staticmaps) (MIT License).
-
 ## Contributing
 
 Contributions, bug reports and pull requests are welcome.

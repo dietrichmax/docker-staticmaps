@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+// Copyright (C) 2024-2026 Max Dietrich
+// Based on staticmaps by Stephan Georg (MIT, see ./LICENSE),
+// converted to TypeScript and modified.
+
 // utils.ts
 import { Coordinate } from "src/types/types"
 
