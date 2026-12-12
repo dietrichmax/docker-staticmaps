@@ -19,6 +19,7 @@ import {
   replacePlaceholders,
 } from "../utils/security"
 import { parseBoolean } from "../utils/helpers"
+import { ValidationError } from "../utils/errors"
 
 // Re-export submodule functions for backward compatibility with tests
 export {
@@ -164,7 +165,7 @@ export function getMapParams(params: MapParamsInput): MapParamsOutput {
     0
   )
   if (totalFeatures > MAX_FEATURES) {
-    throw new Error(
+    throw new ValidationError(
       `Too many features: ${totalFeatures} exceeds limit of ${MAX_FEATURES}`
     )
   }
@@ -230,7 +231,7 @@ export function getMapParams(params: MapParamsInput): MapParamsOutput {
       format: ALLOWED_FORMATS.has(params.format.toLowerCase())
         ? params.format
         : (() => {
-            throw new Error(
+            throw new ValidationError(
               `Unsupported format: "${params.format}". Allowed: ${[...ALLOWED_FORMATS].join(", ")}`
             )
           })(),
@@ -318,18 +319,18 @@ function validateTileLayers(layers: any): any[] {
 
 function validateDimensions(width: number, height: number) {
   if (width > LIMITS.MAX_WIDTH || height > LIMITS.MAX_HEIGHT) {
-    throw new Error(
+    throw new ValidationError(
       `Requested image size ${width}x${height} exceeds maximum allowed ` +
         `${LIMITS.MAX_WIDTH}x${LIMITS.MAX_HEIGHT}.`
     )
   }
   if (width * height > LIMITS.MAX_PIXELS) {
-    throw new Error(
+    throw new ValidationError(
       `Requested image size ${width}x${height} (${(width * height).toLocaleString()} pixels) exceeds pixel budget of ${LIMITS.MAX_PIXELS.toLocaleString()}.`
     )
   }
   if (width < LIMITS.MIN_WIDTH || height < LIMITS.MIN_HEIGHT) {
-    throw new Error(
+    throw new ValidationError(
       `Image dimensions must be at least ${LIMITS.MIN_WIDTH}x${LIMITS.MIN_HEIGHT}.`
     )
   }

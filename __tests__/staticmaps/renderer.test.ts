@@ -85,6 +85,34 @@ describe("drawLayer", () => {
     expect(tileManager.getTiles).not.toHaveBeenCalled()
   })
 
+  test("shares a tile budget across layers so they cannot multiply fetches", async () => {
+    tileManager.getTiles.mockResolvedValue([])
+    image.draw.mockResolvedValue("drawn")
+
+    // Each call needs 900 tiles (30x30), under the per-layer cap but enough that
+    // a second layer pushes the running total past the shared budget.
+    const tileBudget = { remaining: 1500 }
+    const layer = {
+      centerX: 0,
+      centerY: 0,
+      width: 30,
+      height: 30,
+      tileSize: 1,
+      zoom: 10,
+      reverseY: false,
+      xToPx,
+      yToPx,
+      tileManager,
+      image,
+      config: { tileUrl: "https://tileserver.com/{z}/{x}/{y}.png" },
+      tileBudget,
+    }
+
+    await expect(drawLayer(layer)).resolves.toBe("drawn")
+    await expect(drawLayer(layer)).rejects.toThrow(/Tile budget exceeded/)
+    expect(tileManager.getTiles).toHaveBeenCalledTimes(1)
+  })
+
   test("allows the largest canvas the pixel budget permits", async () => {
     tileManager.getTiles.mockResolvedValue([])
     image.draw.mockResolvedValue("drawn")
