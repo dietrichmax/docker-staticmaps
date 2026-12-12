@@ -79,6 +79,7 @@ class AuthConfig {
       .createHmac("sha256", this.demoCookieSecret)
       .update(payload)
       .digest("hex")
+    if (sig.length !== expected.length) return false
     if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
       return false
     const parts = payload.split(":")

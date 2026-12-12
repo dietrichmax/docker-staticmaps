@@ -9,6 +9,7 @@ import { MapRequest } from "../types/types"
 import { generateMap } from "../generate/generateMap"
 import { getMapParams } from "../generate/generateParams"
 import { formatBytes } from "../utils/helpers"
+import { ValidationError } from "../utils/errors"
 
 /**
  * Express controller handling requests to generate static map images.
@@ -80,6 +81,12 @@ export async function handleMapRequest(
       size: formatBytes(buffer.length),
     })
   } catch (error) {
+    if (error instanceof ValidationError) {
+      logger.warn("Invalid map parameters", { message: error.message, route })
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+
     logger.error("Error rendering map image", {
       message: (error as Error).message,
       stack: (error as Error).stack,

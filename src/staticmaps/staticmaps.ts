@@ -16,6 +16,7 @@ import {
   drawLayer,
   drawMarkers,
   loadMarkers,
+  MAX_TILES_PER_REQUEST,
 } from "./renderer"
 
 class StaticMaps {
@@ -44,6 +45,7 @@ class StaticMaps {
   paddingY: number
   paddingX: number
   image: any
+  tileBudget?: { remaining: number }
 
   constructor(options: MapOptions) {
     this.options = options
@@ -223,6 +225,9 @@ class StaticMaps {
 
     this.image = new Image(this.options)
 
+    // Shared across layers so N layers cannot multiply the outbound fetch count.
+    this.tileBudget = { remaining: MAX_TILES_PER_REQUEST }
+
     // Await drawLayer for each tile layer
     for (const layer of this.tileLayers) {
       await this.drawLayer(layer)
@@ -399,6 +404,7 @@ class StaticMaps {
       tileManager: this.tileManager,
       image: this.image,
       config,
+      tileBudget: this.tileBudget,
     })
   }
 

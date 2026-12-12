@@ -221,6 +221,27 @@ app.get("/health", (_req, res) => {
 app.use(
   (err: Error, req: Request, res: Response, _next: NextFunction): void => {
     const safeUrl = redactUrl(req.url)
+
+    // Body-parser errors (oversize body, malformed JSON) carry a client-side
+    // status. Surface it instead of masking every bad request as a 500.
+    const status = (err as { status?: number; statusCode?: number }).status
+    const statusCode =
+      typeof status === "number"
+        ? status
+        : (err as { statusCode?: number }).statusCode
+    if (typeof statusCode === "number" && statusCode >= 400 && statusCode < 500) {
+      logger.warn("Rejected request", {
+        status: statusCode,
+        method: req.method,
+        url: safeUrl,
+        ip: req.ip,
+      })
+      res
+        .status(statusCode)
+        .json({ error: statusCode === 413 ? "Payload too large" : "Bad request" })
+      return
+    }
+
     logger.error("Unhandled error occurred", {
       error: err.message,
       stack: err.stack,

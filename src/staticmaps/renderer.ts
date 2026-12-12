@@ -21,6 +21,14 @@ import logger from "../utils/logger"
 const MAX_TILES_PER_LAYER = 1024
 
 /**
+ * Across all layers of one request. Without it, N layers multiply the outbound
+ * fetch count (10 custom layers + hillshade = up to 11x), turning one request
+ * into a tile-server amplifier. Sized to cover a maxed base layer plus one
+ * overlay (e.g. hillshade).
+ */
+export const MAX_TILES_PER_REQUEST = 2048
+
+/**
  * Draws a map tile layer by loading and rendering tiles based on the given viewport and configuration.
  *
  * @param {Object} params - Parameters object.
@@ -58,6 +66,7 @@ export async function drawLayer({
   tileManager,
   image,
   config,
+  tileBudget,
 }: {
   centerX: number
   centerY: number
@@ -76,6 +85,7 @@ export async function drawLayer({
     opacity?: number
     terrainEncoding?: "terrarium"
   }
+  tileBudget?: { remaining: number }
 }): Promise<any[]> {
   if (!config?.tileUrl) return image.draw([])
 
@@ -93,6 +103,15 @@ export async function drawLayer({
     throw new Error(
       `Tile grid too large: ${tileCount} tiles exceeds limit of ${MAX_TILES_PER_LAYER}`
     )
+  }
+
+  if (tileBudget) {
+    if (tileCount > tileBudget.remaining) {
+      throw new Error(
+        `Tile budget exceeded: request needs more than ${MAX_TILES_PER_REQUEST} tiles across all layers`
+      )
+    }
+    tileBudget.remaining -= tileCount
   }
 
   const subdomains = config.tileSubdomains ?? []
