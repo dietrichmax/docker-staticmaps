@@ -55,6 +55,18 @@ describe("Text class", () => {
     expect(text.width).toBe("4px")
   })
 
+  test("numeric strings work, because urlencoded POST bodies send every value as a string", () => {
+    const text = new Text({ size: "14" as unknown as number, width: "3" })
+    expect(text.size).toBe(14)
+    expect(text.width).toBe("3px")
+  })
+
+  test("non-numeric size and width fall back to the defaults", () => {
+    const text = new Text({ size: "big" as unknown as number, width: "thick" })
+    expect(text.size).toBe(12)
+    expect(text.width).toBe("1px")
+  })
+
   test("extent throws if coord is undefined", () => {
     const text = new Text()
     expect(() => text.extent(5)).toThrow(

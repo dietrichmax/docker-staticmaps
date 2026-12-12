@@ -554,6 +554,21 @@ describe("textToSVG", () => {
 
     expect(svg).toContain('fill=""')
   })
+
+  it("does not let request-supplied size or width inject SVG elements", () => {
+    const payload = '12" /><image href="data:," /><text x="'
+    const text = new Text({
+      coord: [0, 0],
+      text: "x",
+      size: payload as unknown as number,
+      width: payload,
+    })
+
+    const svg = textToSVG({ text, zoom: 1, xToPx: (x) => x, yToPx: (y) => y })
+
+    expect(svg).not.toContain("<image")
+    expect(svg.match(/<text/g)).toHaveLength(1)
+  })
 })
 
 describe("circleToSVG", () => {

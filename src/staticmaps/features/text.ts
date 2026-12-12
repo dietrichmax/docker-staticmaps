@@ -25,7 +25,7 @@ export default class Text {
    * @param {Coordinate} [options.coord] - Geographic coordinate ([lon, lat]) for the label.
    * @param {string} [options.text] - Text content to render.
    * @param {string} [options.color="#000000BB"] - Stroke (outline) color for the text.
-   * @param {string|number} [options.width="1px"] - Stroke width as a string or number. If a number, it will be converted to a string in "px".
+   * @param {string|number} [options.width="1px"] - Stroke width in pixels, as a number or a numeric string such as "2px".
    * @param {string} [options.fill] - Fill color for the text (defaults to `color` if not set).
    * @param {number} [options.size=12] - Font size in pixels.
    * @param {string} [options.font="Arial"] - Font family name.
@@ -37,12 +37,11 @@ export default class Text {
     this.coord = options.coord
     this.text = options.text
     this.color = options.color ?? "#000000BB"
-    this.width =
-      typeof options.width === "number"
-        ? `${options.width}px`
-        : (options.width ?? "1px")
+    const width = parseFloat(String(options.width))
+    this.width = Number.isFinite(width) ? `${width}px` : "1px"
     this.fill = options.fill ?? this.color
-    this.size = options.size ?? 12
+    const size = parseFloat(String(options.size))
+    this.size = Number.isFinite(size) ? size : 12
     this.font = options.font ?? "Arial"
     this.anchor = options.anchor ?? "start"
     this.offsetX = Number.isFinite(options.offsetX)
