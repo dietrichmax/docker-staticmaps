@@ -24,8 +24,9 @@ export class TileServerConfig {
     this.tileUrl =
       options.tileUrl ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     this.tileSubdomains = options.tileSubdomains ?? options.subdomains ?? []
-    this.opacity = Number.isFinite(options.opacity)
-      ? Math.max(0, Math.min(1, Number(options.opacity)))
+    const opacity = parseFloat(String(options.opacity))
+    this.opacity = Number.isFinite(opacity)
+      ? Math.max(0, Math.min(1, opacity))
       : 1
     this.terrainEncoding = options.terrainEncoding
   }
