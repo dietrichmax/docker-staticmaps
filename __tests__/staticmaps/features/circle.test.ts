@@ -58,6 +58,15 @@ describe("Circle class", () => {
     expect(c2.width).toBe(3)
   })
 
+  test("numeric string width works, because urlencoded POST bodies send every value as a string", () => {
+    const c = new Circle({
+      coord: [10, 20],
+      radius: 100,
+      width: "6" as unknown as number,
+    })
+    expect(c.width).toBe(6)
+  })
+
   test("extent returns correct bounding box approx", () => {
     const c = new Circle({ coord: [0, 0], radius: 111320 }) // 1 degree radius approx
 
