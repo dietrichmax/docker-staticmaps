@@ -1,5 +1,5 @@
 # -------- Stage 1: Build --------
-FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build
 
 # Create app directory
 WORKDIR /opt/app
@@ -23,7 +23,7 @@ RUN npm prune --omit=dev
 RUN npm cache clean --force
 
 # Stage 2: Final Stage (Minimal Image)
-FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS final
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS final
 
 LABEL org.opencontainers.image.title="docker-staticmaps"
 LABEL org.opencontainers.image.description="A containerized web version for staticmaps with Express"
