@@ -39,7 +39,7 @@
     "ts-node": "10.9.2",
     "typescript": "6.0.3",
     "webpack": "5.114.4",
-    "webpack-cli": "7.3.4"
+    "webpack-cli": "8.0.0"
   },
   "engines": {
     "node": ">=26",
