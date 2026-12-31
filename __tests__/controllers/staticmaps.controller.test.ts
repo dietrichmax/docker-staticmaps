@@ -1,6 +1,7 @@
 // __tests__/handleMapRequest.test.ts
 
 import { handleMapRequest } from "../../src/controllers/staticmaps.controller"
+import { ServerBusyError } from "../../src/utils/renderSlots"
 import {
   parseCoordinates,
   isEncodedPolyline,
@@ -74,6 +75,36 @@ describe("handleMapRequest", () => {
 
     expect(res.status).toHaveBeenCalledWith(500)
     expect(res.json).toHaveBeenCalledWith({ error: "Internal Server Error" })
+  })
+
+  it("answers 503 when too many maps are waiting", async () => {
+    jest.spyOn(cache, "getCachedTile").mockReturnValue(undefined)
+    const generate = jest
+      .spyOn(mapService, "generateMap")
+      .mockRejectedValue(new ServerBusyError())
+    req.query = { center: "48.1,11.6" }
+
+    await handleMapRequest(req as any, res as Response)
+    generate.mockRestore()
+
+    expect(res.status).toHaveBeenCalledWith(503)
+  })
+
+  it("stops rendering for a client that has disconnected", async () => {
+    jest.spyOn(cache, "getCachedTile").mockReturnValue(undefined)
+    const generate = jest
+      .spyOn(mapService, "generateMap")
+      .mockImplementation(async (options) => {
+        ;(res as any).destroyed = true
+        expect(options.isCancelled!()).toBe(true)
+        throw new Error("Client disconnected")
+      })
+    req.query = { center: "48.1,11.6" }
+
+    await handleMapRequest(req as any, res as Response)
+    generate.mockRestore()
+
+    expect(res.status).not.toHaveBeenCalled()
   })
 
   it("renders and responds with image when parameters are valid", async () => {

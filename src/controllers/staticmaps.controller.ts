@@ -1,5 +1,6 @@
 import { Response } from "express"
 import logger from "../utils/logger"
+import { ServerBusyError } from "../utils/renderSlots"
 import {
   getCachedTile,
   setCachedTile,
@@ -61,7 +62,10 @@ export async function handleMapRequest(
     }
 
     // Generate the static map image based on the options
-    const { buffer, renderTime } = await generateMap(options)
+    const { buffer, renderTime } = await generateMap({
+      ...options,
+      isCancelled: () => res.destroyed,
+    })
 
     // Cache the generated image for future requests
     setCachedTile(cacheKey, buffer)
@@ -81,6 +85,14 @@ export async function handleMapRequest(
       size: formatBytes(buffer.length),
     })
   } catch (error) {
+    if (res.destroyed) return
+
+    if (error instanceof ServerBusyError) {
+      logger.warn("Too many maps waiting to be rendered", { ip })
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+
     if (error instanceof ValidationError) {
       logger.warn("Invalid map parameters", { message: error.message, route })
       res.status(error.status).json({ error: error.message })

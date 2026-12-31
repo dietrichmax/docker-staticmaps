@@ -418,6 +418,12 @@ describe("generateParams", () => {
       ).toThrow(/pixel budget/)
     })
 
+    it.each(["abc", ""])("throws when width is %j", (width) => {
+      expect(() =>
+        getMapParams({ center: "50,10", width, height: "100" })
+      ).toThrow(/at least/)
+    })
+
     it("throws when dimensions are zero", () => {
       expect(() =>
         getMapParams({ center: "50,10", width: "0", height: "100" })

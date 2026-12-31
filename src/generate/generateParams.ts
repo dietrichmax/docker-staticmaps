@@ -329,7 +329,7 @@ function validateDimensions(width: number, height: number) {
       `Requested image size ${width}x${height} (${(width * height).toLocaleString()} pixels) exceeds pixel budget of ${LIMITS.MAX_PIXELS.toLocaleString()}.`
     )
   }
-  if (width < LIMITS.MIN_WIDTH || height < LIMITS.MIN_HEIGHT) {
+  if (!(width >= LIMITS.MIN_WIDTH && height >= LIMITS.MIN_HEIGHT)) {
     throw new ValidationError(
       `Image dimensions must be at least ${LIMITS.MIN_WIDTH}x${LIMITS.MIN_HEIGHT}.`
     )

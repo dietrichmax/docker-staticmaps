@@ -6,6 +6,7 @@
 import { Image, IconMarker, Polyline, Circle, Text, Bound } from "./features"
 import { lonToX, latToY, yToLat, xToLon } from "./utils"
 import logger from "../utils/logger"
+import { withRenderSlot } from "../utils/renderSlots"
 import { HILLSHADE_TILE_URL } from "./hillshade"
 import {
   MapOptions,
@@ -245,7 +246,11 @@ class StaticMaps {
       zoom: this.zoom,
     })
 
-    await this.drawFeatures()
+    await withRenderSlot(
+      this.width * this.height,
+      () => this.drawFeatures(),
+      this.options.isCancelled
+    )
   }
 
   /**

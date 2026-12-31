@@ -9,6 +9,7 @@ import { ImageOptions, TileData, TilePart } from "../types/types"
 import PDFDocument from "pdfkit"
 import { Writable } from "stream"
 import logger from "../utils/logger"
+import { withRenderSlot } from "../utils/renderSlots"
 
 /**
  * Class to handle image operations such as drawing tiles and saving images.
@@ -17,6 +18,7 @@ export default class Image {
   private width: number
   private height: number
   private quality: number
+  private isCancelled?: () => boolean
   private image?: Buffer
   private tempBuffer?: Buffer
 
@@ -28,6 +30,7 @@ export default class Image {
     this.width = options.width || 800
     this.height = options.height || 600
     this.quality = options.quality || 100
+    this.isCancelled = options.isCancelled
   }
 
   /**
@@ -75,6 +78,14 @@ export default class Image {
    * @param tiles - Array of tile data to be drawn.
    */
   async draw(tiles: TileData[]): Promise<boolean> {
+    return withRenderSlot(
+      this.width * this.height,
+      () => this.drawTiles(tiles),
+      this.isCancelled
+    )
+  }
+
+  private async drawTiles(tiles: TileData[]): Promise<boolean> {
     // Prepare base image: use this.image if available; otherwise create a transparent blank image
     let baseImage: Buffer
     if (!this.image) {

@@ -51,6 +51,7 @@ export interface MapOptions {
     text?: string
   }
   hillshade?: boolean // Overlay a hillshade layer on top of the basemap
+  isCancelled?: () => boolean // True once the client has disconnected
   tileUrl?: string // Tile URL override
   center?: Coordinate // Center Coordinate
   quality?: number
@@ -125,6 +126,7 @@ export interface ImageOptions {
   width?: number // Output image width
   height?: number // Output image height
   quality?: number // JPEG/WebP quality (0–100)
+  isCancelled?: () => boolean // True once the client has disconnected
 }
 
 /**

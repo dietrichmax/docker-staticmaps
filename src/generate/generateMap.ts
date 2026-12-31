@@ -6,6 +6,7 @@ import { addCircles } from "../featureAdapters"
 import { addTexts } from "../featureAdapters"
 import { asArray } from "../featureAdapters"
 import { createAttributionSVG } from "../utils/attribution"
+import { withRenderSlot } from "../utils/renderSlots"
 import { MapOptions } from "../types/types"
 
 /**
@@ -40,25 +41,35 @@ export async function generateMap(
       throw new Error(errMsg)
     }
 
-    if (options.attribution?.show && options.attribution.text && map.image) {
-      const svg = createAttributionSVG(
-        options.attribution.text,
-        options.width,
-        options.height
-      )
+    const buffer: Buffer = await withRenderSlot(
+      options.width * options.height,
+      async () => {
+        if (
+          options.attribution?.show &&
+          options.attribution.text &&
+          map.image
+        ) {
+          const svg = createAttributionSVG(
+            options.attribution.text,
+            options.width,
+            options.height
+          )
 
-      await map.image.compositeSVG(svg)
-    }
+          await map.image.compositeSVG(svg)
+        }
 
-    if (options.border) {
-      const { color, width } = options.border
-      map.image = await map.image.addBorder({
-        width: width,
-        background: color,
-      })
-    }
+        if (options.border) {
+          const { color, width } = options.border
+          map.image = await map.image.addBorder({
+            width: width,
+            background: color,
+          })
+        }
 
-    const buffer = await map.image.buffer(options.format)
+        return map.image.buffer(options.format)
+      },
+      options.isCancelled
+    )
 
     const [sec, nano] = process.hrtime(start)
     const renderTime = Math.round(sec * 1000 + nano / 1e6)
