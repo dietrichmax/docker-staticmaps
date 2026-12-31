@@ -111,14 +111,14 @@ export async function drawLayer({
 
   const tileCount = (xMax - xMin) * (yMax - yMin)
   if (tileCount > MAX_TILES_PER_LAYER) {
-    throw new Error(
+    throw new ValidationError(
       `Tile grid too large: ${tileCount} tiles exceeds limit of ${MAX_TILES_PER_LAYER}`
     )
   }
 
   if (tileBudget) {
     if (tileCount > tileBudget.remaining) {
-      throw new Error(
+      throw new ValidationError(
         `Tile budget exceeded: request needs more than ${MAX_TILES_PER_REQUEST} tiles across all layers`
       )
     }
@@ -191,6 +191,7 @@ export async function drawLayer({
         })
           .removeAlpha()
           .ensureAlpha(opacity)
+          .png()
           .toBuffer()
       }
       drawable.push(tile)

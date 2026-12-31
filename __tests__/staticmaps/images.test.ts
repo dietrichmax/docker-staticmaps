@@ -192,6 +192,18 @@ describe("Image class", () => {
     })
   })
 
+  describe("addBorder", () => {
+    it("leaves the image unchanged when the width is 0", async () => {
+      const img = new Image()
+      img["image"] = Buffer.from("map")
+
+      await img.addBorder({ width: 0 })
+
+      expect(img["image"]).toEqual(Buffer.from("map"))
+      expect(mockedSharp).not.toHaveBeenCalled()
+    })
+  })
+
   describe("buffer", () => {
     it("should throw if no image buffer", async () => {
       const img = new Image()

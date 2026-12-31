@@ -80,7 +80,10 @@ describe("drawLayer", () => {
         image,
         config: { tileUrl: "https://tileserver.com/{z}/{x}/{y}.png" },
       })
-    ).rejects.toThrow(/Tile grid too large/)
+    ).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringMatching(/Tile grid too large/),
+    })
 
     expect(tileManager.getTiles).not.toHaveBeenCalled()
   })
@@ -109,7 +112,10 @@ describe("drawLayer", () => {
     }
 
     await expect(drawLayer(layer)).resolves.toBe("drawn")
-    await expect(drawLayer(layer)).rejects.toThrow(/Tile budget exceeded/)
+    await expect(drawLayer(layer)).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringMatching(/Tile budget exceeded/),
+    })
     expect(tileManager.getTiles).toHaveBeenCalledTimes(1)
   })
 
