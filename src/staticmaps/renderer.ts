@@ -21,6 +21,7 @@ import { isSafeOutboundUrl, escapeXml } from "../utils/security"
 import { safeFetch, type SafeResponse } from "../utils/safeFetch"
 import { terrariumToHillshade } from "./hillshade"
 import logger from "../utils/logger"
+import { ValidationError } from "../utils/errors"
 
 /** Per layer. The largest canvas the pixel budget allows needs 441 at 256px. */
 const MAX_TILES_PER_LAYER = 1024
@@ -105,14 +106,14 @@ export async function drawLayer({
 
   const tileCount = (xMax - xMin) * (yMax - yMin)
   if (tileCount > MAX_TILES_PER_LAYER) {
-    throw new Error(
+    throw new ValidationError(
       `Tile grid too large: ${tileCount} tiles exceeds limit of ${MAX_TILES_PER_LAYER}`
     )
   }
 
   if (tileBudget) {
     if (tileCount > tileBudget.remaining) {
-      throw new Error(
+      throw new ValidationError(
         `Tile budget exceeded: request needs more than ${MAX_TILES_PER_REQUEST} tiles across all layers`
       )
     }
@@ -180,6 +181,7 @@ export async function drawLayer({
         tile.body = await sharp(tile.body)
           .removeAlpha()
           .ensureAlpha(opacity)
+          .png()
           .toBuffer()
       }
     }

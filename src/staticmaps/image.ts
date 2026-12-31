@@ -170,6 +170,7 @@ export default class Image {
     background?: string
   }): Promise<this> {
     if (!this.image) throw new Error("No image to extend")
+    if (options.width === 0) return this
 
     const borderWidth = options.width || 10
     const borderColor = options.background || "#ffffff"
