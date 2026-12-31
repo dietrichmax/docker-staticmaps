@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto"
+import { timingSafeEqual } from "node:crypto"
 import net from "node:net"
 import logger from "./logger"
 
@@ -151,10 +151,11 @@ export function escapeXml(str: string): string {
     .replace(/'/g, "&apos;")
 }
 
-/** Constant-time string comparison. Hashing gives both sides equal length. */
+/** Constant-time string comparison. Only reveals whether the lengths match. */
 export function safeEqual(a: string, b: string): boolean {
-  const digest = (s: string) => createHash("sha256").update(s).digest()
-  return timingSafeEqual(digest(a), digest(b))
+  const left = Buffer.from(a)
+  const right = Buffer.from(b)
+  return left.length === right.length && timingSafeEqual(left, right)
 }
 
 /** Strips API key values from a URL string for safe logging. */

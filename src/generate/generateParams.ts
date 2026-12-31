@@ -153,8 +153,7 @@ const SHAPE_DEFAULTS: Record<ShapeType, Feature> = {
  * @returns {MapParamsOutput} An object containing missingParams and options.
  */
 export function getMapParams(params: MapParamsInput): MapParamsOutput {
-  const { api_key, API_KEY, ...loggable } = params
-  logger.debug("Parsing map parameters", loggable)
+  logger.debug("Parsing map parameters", { keys: Object.keys(params) })
 
   // Parse each feature from the request parameters.
   const features: Record<string, any> = {}
