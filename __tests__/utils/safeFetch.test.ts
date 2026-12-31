@@ -1,4 +1,6 @@
 ﻿import dns from "node:dns"
+import http from "node:http"
+import type { AddressInfo } from "node:net"
 import { pinnedLookup, safeFetch } from "../../src/utils/safeFetch"
 
 jest.mock("node:dns", () => ({
@@ -141,5 +143,27 @@ describe("safeFetch", () => {
     // network error rather than the guard, proving the guard let it through.
     const err = await safeFetch("http://127.0.0.1:1/x.png").catch((e) => e)
     expect(String(err.message)).not.toMatch(/Blocked private address/)
+  })
+})
+
+describe("onBytes", () => {
+  it("reports downloaded bytes even when the response is an error", async () => {
+    process.env.ALLOW_PRIVATE_TILE_HOSTS = "127.0.0.1"
+    const server = http
+      .createServer((_req, res) => res.writeHead(500).end("x".repeat(1000)))
+      .listen(0, "127.0.0.1")
+    await new Promise((resolve) => server.once("listening", resolve))
+    const { port } = server.address() as AddressInfo
+    let total = 0
+
+    try {
+      await safeFetch(`http://127.0.0.1:${port}/`, {
+        onBytes: (count) => (total += count),
+      })
+    } finally {
+      server.close()
+    }
+
+    expect(total).toBe(1000)
   })
 })

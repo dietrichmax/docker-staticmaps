@@ -126,6 +126,32 @@ describe("TileManager", () => {
       expect(logger.debug).toHaveBeenCalledWith(`Fetched tile: ${tileData.url}`)
     })
 
+    it("limits a single tile to 4 MB", async () => {
+      ;(cache.getCachedTile as jest.Mock).mockReturnValue(null)
+      await new TileManager({ tileLayers }).getTile(tileData)
+
+      expect(safeFetch).toHaveBeenCalledWith(
+        tileData.url,
+        expect.objectContaining({ maxBytes: 4 * 1024 * 1024 })
+      )
+    })
+
+    it("counts rejected responses toward the total byte budget", async () => {
+      ;(cache.getCachedTile as jest.Mock).mockReturnValue(null)
+      ;(safeFetch as jest.Mock).mockImplementation(async (_url, opts) => {
+        opts.onBytes(4 * 1024 * 1024)
+        throw new Error("Response too large")
+      })
+      const tm = new TileManager({ tileLayers })
+
+      for (let i = 0; i < 64; i++) {
+        expect((await tm.getTile(tileData)).success).toBe(false)
+      }
+
+      await expect(tm.getTile(tileData)).rejects.toThrow(/exceed 256 MB/)
+      expect(safeFetch).toHaveBeenCalledTimes(64)
+    })
+
     it("returns error if fetch response is not ok", async () => {
       ;(cache.getCachedTile as jest.Mock).mockReturnValue(null)
       ;(safeFetch as jest.Mock).mockResolvedValue({

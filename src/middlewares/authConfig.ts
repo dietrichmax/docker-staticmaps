@@ -6,6 +6,7 @@
 import { Request, Response, NextFunction } from "express"
 import crypto from "crypto"
 import logger from "../utils/logger"
+import { safeEqual } from "../utils/security"
 
 /**
  * Authentication configuration class.
@@ -79,9 +80,7 @@ class AuthConfig {
       .createHmac("sha256", this.demoCookieSecret)
       .update(payload)
       .digest("hex")
-    if (sig.length !== expected.length) return false
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
-      return false
+    if (!safeEqual(sig, expected)) return false
     const parts = payload.split(":")
     if (parts.length !== 2 || parts[0] !== "demo") return false
     const expires = parseInt(parts[1], 10)

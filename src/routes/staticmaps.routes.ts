@@ -1,6 +1,5 @@
 import { Router, Request, Response, NextFunction } from "express"
 import { handleMapRequest } from "../controllers/staticmaps.controller"
-import { rateLimiter } from "../utils/rateLimit"
 import { MapRequest } from "src/types/types"
 
 /**
@@ -22,10 +21,8 @@ const asyncHandler =
 const router = Router()
 
 /**
- * Router applying rate limiting and handling GET and POST requests at root path.
+ * Router handling GET and POST requests at root path.
  */
-router.use(rateLimiter)
-
 router.get("/", asyncHandler(handleMapRequest))
 router.post("/", asyncHandler(handleMapRequest))
 

@@ -95,6 +95,19 @@ describe("terrariumToHillshade", () => {
     expect(await sum(subtle)).toBeGreaterThan(await sum(dim))
   })
 
+  it("rejects an image bomb from its header, without decoding the pixels", async () => {
+    const bomb = await sharp({
+      create: { width: 9000, height: 9000, channels: 3, background: "red" },
+    })
+      .png()
+      .toBuffer()
+    const truncated = bomb.subarray(0, 200)
+
+    await expect(terrariumToHillshade(truncated, 10)).rejects.toThrow(
+      /Hillshade input tile too large/
+    )
+  })
+
   it("rejects oversize tiles", async () => {
     const w = 1100
     const h = 1100

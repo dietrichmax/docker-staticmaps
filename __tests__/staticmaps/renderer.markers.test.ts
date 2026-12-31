@@ -68,6 +68,22 @@ describe("drawMarkers", () => {
     expect(markers[0].setSize).not.toHaveBeenCalled() // because width/height defined
   })
 
+  it("composites all markers in one pass so cost does not grow per canvas", async () => {
+    const markers: any = Array.from({ length: 50 }, () => ({
+      coord: [5, 5],
+      imgData: Buffer.from("img"),
+      width: 10,
+      height: 10,
+      drawWidth: 10,
+      drawHeight: 10,
+    }))
+
+    await drawMarkers(Buffer.from("base"), markers, 100, 100)
+
+    expect(mockSharpInstance.composite).toHaveBeenCalledTimes(1)
+    expect(mockSharpInstance.composite.mock.calls[0][0]).toHaveLength(50)
+  })
+
   it("throws if marker coord missing", async () => {
     const baseBuffer = Buffer.from("base")
     const markers: any = [
@@ -240,6 +256,27 @@ describe("loadMarkers", () => {
     expect(markers[0].coord).toEqual([15, 65])
 
     expect(result).toBe(true)
+  })
+
+  it("fetches an image shared by many markers only once", async () => {
+    ;(safeFetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      headers: { get: () => "image/png" },
+      arrayBuffer: async () => new Uint8Array([1]).buffer,
+    })
+    const markers: any = Array.from({ length: 500 }, (_, i) => ({
+      img: "https://example.com/marker.png",
+      coord: [1, 2],
+      set: jest.fn(),
+      width: 10 + (i % 2),
+      height: 10,
+    }))
+
+    await loadMarkers(markers, 2, jest.fn(), jest.fn())
+
+    expect(safeFetch).toHaveBeenCalledTimes(1)
+    expect(sharpInstance.resize).toHaveBeenCalledTimes(2)
+    expect(markers[499].set).toHaveBeenCalledWith(Buffer.from("imagebuffer"))
   })
 
   it("generates default SVG icon when img is not a URL", async () => {

@@ -217,6 +217,18 @@ describe("redactUrl", () => {
     expect(redactUrl("/api?Api_Key=secret")).toBe("/api?Api_Key=[REDACTED]")
   })
 
+  test("redacts percent-encoded parameter names", () => {
+    expect(redactUrl("/api?width=1&%61pi%5Fkey=secret&bad=%zz")).toBe(
+      "/api?width=1&%61pi%5Fkey=[REDACTED]&bad=%zz"
+    )
+  })
+
+  test("stays fast for a URL full of question marks", () => {
+    const start = performance.now()
+    redactUrl("/" + "?".repeat(60_000))
+    expect(performance.now() - start).toBeLessThan(500)
+  })
+
   test("preserves URL without api_key", () => {
     expect(redactUrl("/api?width=800")).toBe("/api?width=800")
   })

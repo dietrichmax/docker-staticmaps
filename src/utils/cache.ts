@@ -10,13 +10,16 @@ import logger from "./logger"
 const tileCacheTTL = parseInt(process.env.TILE_CACHE_TTL ?? "", 10) || 3600
 
 const tileCacheMaxKeys = 500
+const tileCacheMaxBytes = 128 * 1024 * 1024
 
 class TileCache {
   private readonly store = new Map<string, { data: Buffer; expires: number }>()
+  private bytes = 0
 
   constructor(
     private readonly ttlSeconds: number,
-    private readonly maxKeys: number
+    private readonly maxKeys: number,
+    private readonly maxBytes: number
   ) {}
 
   get(key: string): Buffer | undefined {
@@ -24,7 +27,7 @@ class TileCache {
     if (!entry) return undefined
 
     if (entry.expires <= Date.now()) {
-      this.store.delete(key)
+      this.delete(key)
       return undefined
     }
 
@@ -32,26 +35,39 @@ class TileCache {
   }
 
   set(key: string, data: Buffer): void {
-    if (!this.store.has(key) && this.store.size >= this.maxKeys) {
-      this.evict()
-    }
+    this.delete(key)
+    if (data.length > this.maxBytes) return
+    if (this.isFull(data.length)) this.evict(data.length)
 
+    this.bytes += data.length
     this.store.set(key, { data, expires: Date.now() + this.ttlSeconds * 1000 })
   }
 
   flushAll(): void {
     this.store.clear()
+    this.bytes = 0
   }
 
-  private evict(): void {
+  private delete(key: string): void {
+    this.bytes -= this.store.get(key)?.data.length ?? 0
+    this.store.delete(key)
+  }
+
+  private isFull(incoming: number): boolean {
+    return (
+      this.store.size >= this.maxKeys || this.bytes + incoming > this.maxBytes
+    )
+  }
+
+  private evict(incoming: number): void {
     const now = Date.now()
     for (const [key, entry] of this.store) {
-      if (entry.expires <= now) this.store.delete(key)
+      if (entry.expires <= now) this.delete(key)
     }
 
-    if (this.store.size >= this.maxKeys) {
-      const oldest = this.store.keys().next()
-      if (!oldest.done) this.store.delete(oldest.value)
+    for (const key of this.store.keys()) {
+      if (!this.isFull(incoming)) break
+      this.delete(key)
     }
   }
 }
@@ -59,7 +75,11 @@ class TileCache {
 /**
  * In-memory cache instance for storing tile buffers.
  */
-const tileCache = new TileCache(tileCacheTTL, tileCacheMaxKeys)
+const tileCache = new TileCache(
+  tileCacheTTL,
+  tileCacheMaxKeys,
+  tileCacheMaxBytes
+)
 
 /**
  * Retrieves a cached tile buffer by its cache key.
@@ -106,9 +126,8 @@ export function setCachedTile(key: string, data: Buffer): void {
  * development mode key without query parameters.
  *
  * The query parameters are normalized by:
- * - Joining array values with commas
  * - Sorting keys alphabetically to ensure consistent ordering
- * - Encoding as a URL query string
+ * - Serializing as JSON, so nested objects in POST bodies stay distinct
  *
  * @param {MapRequest} req - The incoming map request object containing method, path, and query parameters.
  * @returns {string} A string that uniquely identifies the request for caching purposes.
@@ -122,18 +141,10 @@ export function createCacheKeyFromRequest(req: MapRequest): string {
     return devKey
   }
 
-  const queryParams = Object.entries(
-    req.method === "GET" ? req.query : req.body
+  const params = (req.method === "GET" ? req.query : req.body) ?? {}
+  const queryParams = JSON.stringify(
+    Object.entries(params).sort(([a], [b]) => a.localeCompare(b))
   )
-    .map(([k, v]) => {
-      if (Array.isArray(v)) {
-        return [k, v.join(",")] // join array values with a comma
-      }
-      return [k, v as string]
-    })
-    .sort(([a], [b]) => a.localeCompare(b)) // sort keys for consistent order
-    .map(([k, v]) => `${k}=${v}`) // turn into key=value strings
-    .join("&") // join to form cache key string
 
   // Use hash for large parameter sets to avoid URL length issues
   const paramHash = createHash("sha256").update(queryParams).digest("hex")

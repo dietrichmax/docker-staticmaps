@@ -86,6 +86,9 @@ const MAX_TILE_REQUEST_LIMIT = 8
 const MAX_TILE_REQUEST_TIMEOUT = 30_000
 const MAX_ZOOM = 20
 const MAX_FEATURES = 1000
+const MAX_MARKER_IMAGES = 50
+const MAX_BORDER_WIDTH = 512
+const MAX_TEXT_SIZE = 1000
 
 const MIN_TILE_SIZE = 64
 const MAX_TILE_SIZE = 1024
@@ -150,7 +153,8 @@ const SHAPE_DEFAULTS: Record<ShapeType, Feature> = {
  * @returns {MapParamsOutput} An object containing missingParams and options.
  */
 export function getMapParams(params: MapParamsInput): MapParamsOutput {
-  logger.debug("Parsing map parameters", params)
+  const { api_key, API_KEY, ...loggable } = params
+  logger.debug("Parsing map parameters", loggable)
 
   // Parse each feature from the request parameters.
   const features: Record<string, any> = {}
@@ -160,14 +164,19 @@ export function getMapParams(params: MapParamsInput): MapParamsOutput {
     logger.debug(`Parsed ${key}:`, features[key])
   }
 
-  const totalFeatures = Object.values(features).reduce(
-    (sum, list) => sum + (Array.isArray(list) ? list.length : list ? 1 : 0),
+  const totalFeatures = Object.entries(features).reduce(
+    (sum, [key, list]) =>
+      sum + (key === "markers" ? countMarkers(list) : list.length),
     0
   )
   if (totalFeatures > MAX_FEATURES) {
     throw new ValidationError(
       `Too many features: ${totalFeatures} exceeds limit of ${MAX_FEATURES}`
     )
+  }
+  validateMarkers(features.markers)
+  for (const text of features.text) {
+    assertInRange("text size", text.size, 0, MAX_TEXT_SIZE)
   }
 
   const center = parseCenter(params.center)
@@ -210,6 +219,7 @@ export function getMapParams(params: MapParamsInput): MapParamsOutput {
   )
 
   const borderOptions = parseBorderParam(params.border)
+  assertInRange("border width", borderOptions?.width, 0, MAX_BORDER_WIDTH)
 
   const options: MapOptions = {
     ...DEFAULTS,
@@ -303,10 +313,11 @@ function validateTileLayers(layers: any): any[] {
     const testUrl = replacePlaceholders(layer.tileUrl || "")
     if (layer.tileUrl && isPrivateUrl(testUrl)) {
       logger.error(`Blocked private/internal tile layer URL: ${layer.tileUrl}`)
-      return { ...layer, tileUrl: "" }
+      return { tileUrl: "" }
     }
     return {
-      ...layer,
+      ...(layer.tileUrl !== undefined && { tileUrl: layer.tileUrl }),
+      ...(layer.opacity !== undefined && { opacity: layer.opacity }),
       ...(layer.tileSubdomains && {
         tileSubdomains: validateSubdomains(layer.tileSubdomains),
       }),
@@ -315,6 +326,54 @@ function validateTileLayers(layers: any): any[] {
       }),
     }
   })
+}
+
+function assertInRange(name: string, value: any, min: number, max: number) {
+  if (value === undefined || value === null || value === "") return
+  const num = parseFloat(String(value))
+  if (!(num >= min && num <= max)) {
+    throw new ValidationError(
+      `Invalid ${name}: must be a number between ${min} and ${max}.`
+    )
+  }
+}
+
+function countMarkers(markers: Feature[]): number {
+  return markers.reduce((sum, m) => sum + Math.max(1, m.coords.length), 0)
+}
+
+function validateMarkers(markers: Feature[]) {
+  const images = new Set<string>()
+  let pixels = 0
+
+  for (const marker of markers) {
+    for (const key of ["width", "height", "drawWidth", "drawHeight"]) {
+      assertInRange(`marker ${key}`, marker[key], 1, LIMITS.MAX_WIDTH)
+    }
+
+    const width = Number(marker.width) || SHAPE_DEFAULTS.markers.width
+    const height = Number(marker.height) || SHAPE_DEFAULTS.markers.height
+    // Upper bound for every resizeMode, including those that keep aspect ratio
+    const scale = Math.max(
+      1,
+      (Number(marker.drawWidth) || width) / width,
+      (Number(marker.drawHeight) || height) / height
+    )
+    pixels += marker.coords.length * width * height * scale ** 2
+
+    if (marker.img) images.add(JSON.stringify([marker.img, width, height]))
+  }
+
+  if (pixels > LIMITS.MAX_PIXELS) {
+    throw new ValidationError(
+      `Markers cover ${Math.round(pixels)} pixels in total, exceeding the limit of ${LIMITS.MAX_PIXELS}.`
+    )
+  }
+  if (images.size > MAX_MARKER_IMAGES) {
+    throw new ValidationError(
+      `Too many different marker images: ${images.size} exceeds limit of ${MAX_MARKER_IMAGES}`
+    )
+  }
 }
 
 function validateDimensions(width: number, height: number) {

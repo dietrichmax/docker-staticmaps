@@ -58,10 +58,18 @@ Requests exceeding these are rejected rather than silently truncated:
 | Limit | Value |
 | --- | --- |
 | Image dimensions | 8192 x 8192, and at most 25,000,000 pixels total |
-| Features per request | 1000 across `markers`, `polyline`, `polygon`, `circle` and `text` combined |
+| Features per request | 1000 across `markers`, `polyline`, `polygon`, `circle` and `text` combined. Every marker coordinate counts as one feature. |
+| Marker images | 50 different `img` URLs. The same URL at another `width` or `height` counts again. |
+| Marker size | 8192 x 8192 each, and at most 25,000,000 pixels for all markers together |
+| Border width | 512 |
+| Text size | 1000 |
+| Dashes | 100,000 dashes and gaps from `strokeDasharray` across all lines, including parts outside the image |
 | Zoom | 20 |
 | Tiles per layer | 1024. Raise `tileSize` or reduce `width`/`height` if a request exceeds it. |
+| Tile data | 256 MB per request |
 
 A map covering the full 25,000,000 pixel budget needs 441 tiles at the default `tileSize`, so the tile limit is only reachable by setting a much smaller `tileSize`. `hillshade=true` adds a second layer, each counted separately.
+
+A tile larger than 4 MB or 2048 x 2048 pixels is skipped, which leaves a gap in the map and a warning in the log. For hillshade tiles the limit is 1024 x 1024. Tiles are cropped to `tileSize`, so set it to the size your tile server delivers. Custom marker images can be up to 5 MB and 4096 x 4096 pixels.
 
 ---

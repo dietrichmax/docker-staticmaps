@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto"
 import net from "node:net"
 import logger from "./logger"
 
@@ -150,9 +151,22 @@ export function escapeXml(str: string): string {
     .replace(/'/g, "&apos;")
 }
 
+/** Constant-time string comparison. Hashing gives both sides equal length. */
+export function safeEqual(a: string, b: string): boolean {
+  const digest = (s: string) => createHash("sha256").update(s).digest()
+  return timingSafeEqual(digest(a), digest(b))
+}
+
 /** Strips API key values from a URL string for safe logging. */
 export function redactUrl(url: string): string {
-  return url.replace(/([?&])(api_key|API_KEY)=[^&]*/gi, "$1$2=[REDACTED]")
+  return url.replace(/([?&])([^=&?]*)=[^&]*/g, (param, separator, name) => {
+    const decoded = name.replace(/%([0-9a-f]{2})/gi, (_: string, hex: string) =>
+      String.fromCharCode(parseInt(hex, 16))
+    )
+    return decoded.toLowerCase() === "api_key"
+      ? `${separator}${name}=[REDACTED]`
+      : param
+  })
 }
 
 /** Replaces tile URL template placeholders like {z}, {x}, {y}, {s}, {quadkey} with safe defaults. */

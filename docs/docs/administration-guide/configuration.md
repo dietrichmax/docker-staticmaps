@@ -30,7 +30,7 @@ You can configure the **Docker Static Maps API** through environment variables.
 | `MAX_BODY_SIZE` | string | 100kb | Controls the maximum request body size |
 | `MAX_PARAMETER_LIMIT` | number | 1000 | Controls the maximum number of parameters that are allowed in the URL-encoded data |
 | `RATE_LIMIT_MS` | number | 60000 | Rate limit window in milliseconds |
-| `RATE_LIMIT_MAX` | number | 60 | Max requests per IP per window |
+| `RATE_LIMIT_MAX` | number | 60 | Max requests per IP per window. Requests with a missing or wrong API key count too, and so does the demo page. |
 | `TRUST_PROXY` | string | (none) | Set when running behind a reverse proxy, otherwise rate limiting counts every client as one. See [Running behind a reverse proxy](#running-behind-a-reverse-proxy). |
 | `HILLSHADE_TILE_URL` | string | AWS Open Data Terrarium endpoint | Tile URL template for the optional hillshade overlay. Must serve Terrarium-encoded raster-DEM tiles. |
 | `HILLSHADE_ATTRIBUTION` | string | `Hillshade: Mapzen / AWS Terrain Tiles` | Short-form attribution appended when `hillshade=true` is set. Override when pointing `HILLSHADE_TILE_URL` at a non-Mapzen DEM source. |
@@ -55,7 +55,7 @@ Note that `TILE_USER_AGENT=` with an empty value counts as unset, and the defaul
 
 ## Running behind a reverse proxy
 
-If nginx, Traefik or Caddy sits in front of docker-staticmaps, the address the app sees is the proxy's, not the client's. Every request then looks like it comes from the same place, so the per-IP rate limit becomes one bucket shared by everyone and the logs show the proxy on every line.
+If nginx, Traefik or Caddy sits in front of docker-staticmaps, the address the app sees is the proxy's, not the client's. Every request then looks like it comes from the same place, so the per-IP rate limit becomes one bucket shared by everyone and the logs show the proxy on every line. One client sending bad requests can then use up the limit for everyone, including clients with a valid API key.
 
 Set `TRUST_PROXY` to the number of proxies in front of the app:
 
