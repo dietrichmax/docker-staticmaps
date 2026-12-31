@@ -15,11 +15,12 @@
  * @module app
  */
 
+import "./env"
 import express, { Request, Response, NextFunction } from "express"
-import dotenv from "dotenv"
 import path from "path"
 import { fileURLToPath } from "url"
 import routes from "./routes/index"
+import { handleMapRequest } from "./controllers/staticmaps.controller"
 import logger from "./utils/logger"
 import { authenticateApiKey } from "./middlewares/apiKeyAuth"
 import { headers } from "./middlewares/headers"
@@ -28,9 +29,6 @@ import { redactUrl } from "./utils/security"
 import AuthConfig from "./middlewares/authConfig"
 import { rateLimiter } from "./utils/rateLimit"
 import fs from "fs"
-
-// Load environment variables from .env file
-dotenv.config()
 
 const app = express()
 
@@ -149,31 +147,7 @@ app.get(
   "/demo-map",
   rateLimiter,
   AuthConfig.checkDemoCookie,
-  async (req: Request, res: Response) => {
-    try {
-      const url = new URL("/api/staticmaps", `http://localhost:${PORT}`)
-      // Forward query params but use internal API key via header (not logged in URL)
-      const queryParams = { ...req.query } as Record<string, string>
-      delete queryParams.api_key
-      delete queryParams.API_KEY
-      url.search = new URLSearchParams(queryParams).toString()
-
-      const response = await fetch(url.toString(), {
-        headers: process.env.API_KEY
-          ? { "x-api-key": process.env.API_KEY }
-          : {},
-      })
-      if (!response.ok)
-        return res.status(response.status).send(await response.text())
-
-      const buffer = await response.arrayBuffer()
-      res.setHeader("Content-Type", "image/png")
-      res.send(Buffer.from(buffer))
-    } catch (err) {
-      logger.error("Error proxying demo map", { error: err })
-      res.status(500).json({ error: "Failed to fetch demo map" })
-    }
-  }
+  handleMapRequest
 )
 
 // -------------------
