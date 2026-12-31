@@ -48,6 +48,12 @@ export async function terrariumToHillshade(
   const exaggeration = options.exaggeration ?? 1
   const intensity = options.intensity ?? 0.6
 
+  // Standard map tiles are 256/512px. Checked from the header, before decoding.
+  const { width, height } = await sharp(tileBuffer).metadata()
+  if (width > 1024 || height > 1024) {
+    throw new Error(`Hillshade input tile too large: ${width}x${height}`)
+  }
+
   const { data, info } = await sharp(tileBuffer)
     .ensureAlpha()
     .raw()
@@ -56,12 +62,6 @@ export async function terrariumToHillshade(
   const w = info.width
   const h = info.height
   const ch = info.channels
-
-  // Defensive cap: standard map tiles are 256/512px; reject anything larger
-  // to bound the per-tile JS allocation regardless of upstream content-length.
-  if (w > 1024 || h > 1024) {
-    throw new Error(`Hillshade input tile too large: ${w}x${h}`)
-  }
 
   const elev = new Float32Array(w * h)
   for (let y = 0; y < h; y++) {

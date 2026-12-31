@@ -137,7 +137,7 @@ export type ShapeType = "polyline" | "polygon" | "circle" | "markers" | "text"
  */
 export interface TileData {
   body: Buffer // Raw tile image buffer
-  box: Coordinate // Position or size reference [x, y] or [width, height]
+  box: number[] // Pixel position on the canvas as [left, top, right, bottom]
   blend?: string // Optional sharp blend mode applied when compositing
 }
 
@@ -148,6 +148,7 @@ export interface TilePart {
   success: boolean // Indicates if tile fetch succeeded
   position?: { top: number; left: number } // Tile position in final image
   data?: Buffer // Tile buffer (if success is true)
+  error?: string // Why the tile was skipped
   blend?: string // Optional sharp blend mode applied when compositing
 }
 

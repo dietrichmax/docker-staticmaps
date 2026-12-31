@@ -106,9 +106,9 @@ app.get("/staticmaps", (req, res) => {
 
 /**
  * Mount all API routes under `/api` path.
- * Routes are protected by API key authentication middleware.
+ * The router applies rate limiting and API key authentication.
  */
-app.use("/api", authenticateApiKey, routes)
+app.use("/api", routes)
 
 // Resolve __dirname for ES modules
 const __filename = fileURLToPath(import.meta.url)
@@ -126,6 +126,7 @@ const demoHtml = fs.readFileSync(
 
 app.get(
   ["/", "/index.html"],
+  rateLimiter,
   authenticateApiKey,
   (_req: Request, res: Response) => {
     const cookieValue = AuthConfig.signDemoCookie()

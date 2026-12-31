@@ -10,6 +10,8 @@ import PDFDocument from "pdfkit"
 import { Writable } from "stream"
 import logger from "../utils/logger"
 
+export const MAX_TILE_PIXELS = 2048 * 2048
+
 /**
  * Class to handle image operations such as drawing tiles and saving images.
  */
@@ -35,22 +37,24 @@ export default class Image {
    * @param data - Tile data including image buffer and box coordinates.
    */
   async prepareTileParts(data: TileData): Promise<TilePart> {
-    const tile = sharp(data.body, { limitInputPixels: 100_000_000 })
+    const tile = sharp(data.body, { limitInputPixels: MAX_TILE_PIXELS })
     try {
       const metadata = await tile.metadata()
       if (!metadata.width || !metadata.height) {
         return { success: false }
       }
 
-      const [x, y] = data.box
+      const [x, y, right = Infinity, bottom = Infinity] = data.box
+      const tileWidth = Math.min(metadata.width, right - x)
+      const tileHeight = Math.min(metadata.height, bottom - y)
       const sx = Math.max(0, x)
       const sy = Math.max(0, y)
       const dx = Math.max(0, -x)
       const dy = Math.max(0, -y)
-      const extraWidth = x + (metadata.width - this.width)
-      const extraHeight = y + (metadata.height - this.height)
-      const w = metadata.width + Math.min(0, x) - Math.max(0, extraWidth)
-      const h = metadata.height + Math.min(0, y) - Math.max(0, extraHeight)
+      const extraWidth = x + (tileWidth - this.width)
+      const extraHeight = y + (tileHeight - this.height)
+      const w = tileWidth + Math.min(0, x) - Math.max(0, extraWidth)
+      const h = tileHeight + Math.min(0, y) - Math.max(0, extraHeight)
 
       if (w <= 0 || h <= 0) {
         return { success: false }
@@ -66,7 +70,7 @@ export default class Image {
         ...(data.blend && { blend: data.blend }),
       }
     } catch (error) {
-      return { success: false }
+      return { success: false, error: (error as Error).message }
     }
   }
 
@@ -93,9 +97,17 @@ export default class Image {
     }
 
     // Prepare all tile parts asynchronously
-    const preparedTiles = (
-      await Promise.all(tiles.map((tile) => this.prepareTileParts(tile)))
-    ).filter(
+    const parts = await Promise.all(
+      tiles.map((tile) => this.prepareTileParts(tile))
+    )
+    const failed = parts.filter((part) => part.error)
+    if (failed.length) {
+      logger.warn(`Skipped ${failed.length} of ${tiles.length} tiles`, {
+        reason: failed[0].error,
+      })
+    }
+
+    const preparedTiles = parts.filter(
       (
         v
       ): v is TilePart & {

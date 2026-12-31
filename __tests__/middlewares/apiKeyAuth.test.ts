@@ -100,6 +100,16 @@ describe("authenticateApiKey middleware", () => {
     expect(next).not.toHaveBeenCalled()
   })
 
+  test("multi-byte key with matching character count returns 403 instead of throwing", () => {
+    process.env.API_KEY = "secret123"
+    AuthConfig.init()
+
+    req.headers = { "x-api-key": "é".repeat(9) }
+    authenticateApiKey(req as Request, res as Response, next)
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(next).not.toHaveBeenCalled()
+  })
+
   test("wrong API key returns 403 and logs warn", () => {
     process.env.API_KEY = "secret123"
     AuthConfig.init()

@@ -6,7 +6,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - API_KEY=your_api_key
+      - API_KEY=${API_KEY:?set API_KEY in your environment or .env file}
       - LOG_LEVEL="INFO"
       - TILE_CACHE_TTL=3600
       - RATE_LIMIT_MS=60000

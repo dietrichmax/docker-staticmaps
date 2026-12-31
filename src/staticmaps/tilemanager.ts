@@ -9,6 +9,10 @@ import { workOnQueue } from "./utils"
 import { safeFetch } from "../utils/safeFetch"
 import logger from "../utils/logger"
 import { TileServerOptions } from "../types/types"
+import { ValidationError } from "../utils/errors"
+
+const MAX_TILE_BYTES = 4 * 1024 * 1024
+const MAX_TILE_BYTES_PER_REQUEST = 256 * 1024 * 1024
 
 /**
  * Class to configure tile server URLs and subdomains.
@@ -44,6 +48,7 @@ export class TileManager {
   tileRequestHeader?: any
   tileRequestLimit: number
   reverseY: boolean
+  private bytesFetched = 0
 
   constructor(options: {
     tileLayers: TileServerConfig[]
@@ -80,6 +85,12 @@ export class TileManager {
       }
     }
 
+    if (this.bytesFetched >= MAX_TILE_BYTES_PER_REQUEST) {
+      throw new ValidationError(
+        `Tiles exceed ${MAX_TILE_BYTES_PER_REQUEST / 1024 / 1024} MB in total`
+      )
+    }
+
     const headers = { ...this.tileRequestHeader }
     if (process.env.TILE_USER_AGENT && !headers["User-Agent"]) {
       headers["User-Agent"] = process.env.TILE_USER_AGENT
@@ -93,7 +104,8 @@ export class TileManager {
       const res = await safeFetch(data.url, {
         headers,
         signal: controller.signal,
-        maxBytes: 10 * 1024 * 1024,
+        maxBytes: MAX_TILE_BYTES,
+        onBytes: (count) => (this.bytesFetched += count),
       })
 
       if (res.status >= 300 && res.status < 400) {

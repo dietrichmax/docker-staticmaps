@@ -22,6 +22,7 @@ import {
   drawMarkers,
   loadMarkers,
   MAX_TILES_PER_REQUEST,
+  MAX_DASHES_PER_REQUEST,
 } from "./renderer"
 
 class StaticMaps {
@@ -51,6 +52,7 @@ class StaticMaps {
   paddingX: number
   image: any
   tileBudget?: { remaining: number }
+  dashBudget?: { remaining: number }
 
   constructor(options: MapOptions) {
     this.options = options
@@ -232,6 +234,7 @@ class StaticMaps {
 
     // Shared across layers so N layers cannot multiply the outbound fetch count.
     this.tileBudget = { remaining: MAX_TILES_PER_REQUEST }
+    this.dashBudget = { remaining: MAX_DASHES_PER_REQUEST }
 
     // Await drawLayer for each tile layer
     for (const layer of this.tileLayers) {
@@ -469,6 +472,7 @@ class StaticMaps {
       zoom: this.zoom,
       xToPx: this.xToPx,
       yToPx: this.yToPx,
+      dashBudget: this.dashBudget,
     })
   }
 

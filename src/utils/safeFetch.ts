@@ -79,6 +79,7 @@ export function safeFetch(
     headers?: Record<string, string>
     signal?: AbortSignal
     maxBytes?: number
+    onBytes?: (count: number) => void
   } = {}
 ): Promise<SafeResponse> {
   return new Promise((resolve, reject) => {
@@ -118,6 +119,7 @@ export function safeFetch(
 
         res.on("data", (chunk: Buffer) => {
           total += chunk.length
+          opts.onBytes?.(chunk.length)
           if (total > maxBytes) {
             req.destroy()
             reject(new Error(`Response too large: exceeded ${maxBytes} bytes`))

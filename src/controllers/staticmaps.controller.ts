@@ -10,6 +10,12 @@ import { generateMap } from "../generate/generateMap"
 import { getMapParams } from "../generate/generateParams"
 import { formatBytes } from "../utils/helpers"
 import { ValidationError } from "../utils/errors"
+import { redactUrl } from "../utils/security"
+
+const contentTypeFor = (format?: string): string => {
+  const type = (format || "png").toLowerCase().replace("jpg", "jpeg")
+  return type === "pdf" ? "application/pdf" : `image/${type}`
+}
 
 /**
  * Express controller handling requests to generate static map images.
@@ -33,9 +39,12 @@ export async function handleMapRequest(
 ): Promise<void> {
   const method = req.method
   const ip = req.ip
-  const route = req.originalUrl
+  const route = redactUrl(req.originalUrl)
 
   try {
+    // Extract parameters depending on HTTP method
+    const params = (req.method === "GET" ? req.query : req.body) ?? {}
+
     // Create a unique cache key based on request parameters
     const cacheKey = createCacheKeyFromRequest(req)
     // Check if an image with the same parameters already exists in cache
@@ -43,12 +52,9 @@ export async function handleMapRequest(
 
     if (cachedTile) {
       logger.info("Serving cached tile", { cacheKey, route })
-      res.type("image/png").send(cachedTile)
+      res.type(contentTypeFor(params.format)).send(cachedTile)
       return
     }
-
-    // Extract parameters depending on HTTP method
-    const params = req.method === "GET" ? req.query : req.body
 
     // Parse and validate parameters required for map rendering
     const { missingParams, options } = getMapParams(params)
@@ -66,14 +72,10 @@ export async function handleMapRequest(
     // Cache the generated image for future requests
     setCachedTile(cacheKey, buffer)
 
-    // Determine correct content type
-    const contentType =
-      options.format === "pdf" ? "application/pdf" : `image/${options.format}`
-
     // Send the generated image as the response
     res
       .set({
-        "Content-Type": contentType,
+        "Content-Type": contentTypeFor(options.format),
         "Content-Length": buffer.length.toString(),
       })
       .end(buffer)

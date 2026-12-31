@@ -9,6 +9,7 @@ import * as mapService from "../../src/generate/generateMap"
 import { Request, Response } from "express"
 import StaticMaps from "../../src/staticmaps/staticmaps"
 import * as cache from "../../src/utils/cache"
+import logger from "../../src/utils/logger"
 
 jest.mock("../../src/staticmaps/staticmaps")
 jest.mock("../../src/utils/cache")
@@ -19,7 +20,7 @@ describe("handleMapRequest", () => {
   let res: Partial<Response>
 
   beforeEach(() => {
-    req = { method: "GET", query: {} }
+    req = { method: "GET", query: {}, originalUrl: "/api/staticmaps" }
     res = {
       type: jest.fn().mockReturnThis(),
       send: jest.fn(),
@@ -39,6 +40,66 @@ describe("handleMapRequest", () => {
 
     expect(res.type).toHaveBeenCalledWith("image/png")
     expect(res.send).toHaveBeenCalledWith(Buffer.from("mockImage"))
+  })
+
+  it("serves a cached PDF as a PDF", async () => {
+    jest.spyOn(cache, "getCachedTile").mockReturnValue(Buffer.from("pdf"))
+    req.query = { format: "pdf" }
+
+    await handleMapRequest(req as any, res as Response)
+
+    expect(res.type).toHaveBeenCalledWith("application/pdf")
+  })
+
+  it.each(["jpg", "JPG", "jpeg"])(
+    "serves format=%s with the registered JPEG type",
+    async (format) => {
+      jest.spyOn(cache, "getCachedTile").mockReturnValue(Buffer.from("jpg"))
+      req.query = { format }
+
+      await handleMapRequest(req as any, res as Response)
+
+      expect(res.type).toHaveBeenCalledWith("image/jpeg")
+    }
+  )
+
+  it.each([null, "", undefined])(
+    "serves a cached map as PNG when format is %j",
+    async (format) => {
+      jest.spyOn(cache, "getCachedTile").mockReturnValue(Buffer.from("png"))
+      req.method = "POST"
+      req.body = { format }
+
+      await handleMapRequest(req as any, res as Response)
+
+      expect(res.type).toHaveBeenCalledWith("image/png")
+    }
+  )
+
+  it("never logs the API key", async () => {
+    jest.spyOn(cache, "getCachedTile").mockReturnValueOnce(Buffer.from("x"))
+    req.originalUrl = "/api/staticmaps?api_key=s3cret&format=bmp"
+    req.query = { api_key: "s3cret", format: "bmp", center: "1,1" }
+
+    await handleMapRequest(req as any, res as Response)
+    jest.spyOn(cache, "getCachedTile").mockReturnValue(undefined)
+    await handleMapRequest(req as any, res as Response)
+
+    const calls = Object.values(logger).flatMap(
+      (fn) => (fn as jest.Mock).mock.calls
+    )
+    expect(calls.length).toBeGreaterThan(0)
+    expect(JSON.stringify(calls)).not.toContain("s3cret")
+  })
+
+  it("answers a POST without a body with 422 instead of 500", async () => {
+    jest.spyOn(cache, "getCachedTile").mockReturnValue(undefined)
+    req.method = "POST"
+    req.body = undefined
+
+    await handleMapRequest(req as any, res as Response)
+
+    expect(res.status).toHaveBeenCalledWith(422)
   })
 
   it("responds with 422 if required params are missing", async () => {

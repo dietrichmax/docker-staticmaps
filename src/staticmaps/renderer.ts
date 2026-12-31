@@ -12,15 +12,16 @@ import {
   meterToPixel,
   chunk,
   tileXYToQuadKey,
-  workOnQueue,
 } from "./utils"
 import { Text, Polyline, Circle, IconMarker } from "./features"
 import sharp from "sharp"
-import type { FitEnum, ResizeOptions } from "sharp"
+import type { FitEnum, OverlayOptions, ResizeOptions } from "sharp"
 import { isSafeOutboundUrl, escapeXml } from "../utils/security"
 import { safeFetch, type SafeResponse } from "../utils/safeFetch"
 import { terrariumToHillshade } from "./hillshade"
+import { MAX_TILE_PIXELS } from "./image"
 import logger from "../utils/logger"
+import { ValidationError } from "../utils/errors"
 
 /** Per layer. The largest canvas the pixel budget allows needs 441 at 256px. */
 const MAX_TILES_PER_LAYER = 1024
@@ -32,6 +33,11 @@ const MAX_TILES_PER_LAYER = 1024
  * overlay (e.g. hillshade).
  */
 export const MAX_TILES_PER_REQUEST = 2048
+
+/** Dashes and gaps of all lines in one request. 200,000 visible ones need about 350 MB. */
+export const MAX_DASHES_PER_REQUEST = 100_000
+
+const MAX_MARKER_INPUT_PIXELS = 4096 * 4096
 
 /**
  * Draws a map tile layer by loading and rendering tiles based on the given viewport and configuration.
@@ -168,24 +174,38 @@ export async function drawLayer({
     .filter((tile: any) => tile.success)
     .map((t: any) => t.tile)
 
-  if (config.terrainEncoding === "terrarium") {
-    for (const tile of validTiles) {
-      tile.body = await terrariumToHillshade(tile.body, zoom)
-      tile.blend = "multiply"
-    }
-  } else {
-    const opacity = config.opacity ?? 1
-    if (opacity < 1) {
-      for (const tile of validTiles) {
-        tile.body = await sharp(tile.body)
+  const skipped = loadedTiles
+    .filter((tile: any) => !tile.success)
+    .map((tile: any) => tile.error)
+  const drawable: any[] = []
+  const opacity = config.opacity ?? 1
+
+  for (const tile of validTiles) {
+    try {
+      if (config.terrainEncoding === "terrarium") {
+        tile.body = await terrariumToHillshade(tile.body, zoom)
+        tile.blend = "multiply"
+      } else if (opacity < 1) {
+        tile.body = await sharp(tile.body, {
+          limitInputPixels: MAX_TILE_PIXELS,
+        })
           .removeAlpha()
           .ensureAlpha(opacity)
           .toBuffer()
       }
+      drawable.push(tile)
+    } catch (error) {
+      skipped.push((error as Error).message)
     }
   }
 
-  return image.draw(validTiles)
+  if (skipped.length) {
+    logger.warn(`Skipped ${skipped.length} of ${tilesToLoad.length} tiles`, {
+      reason: skipped[0],
+    })
+  }
+
+  return image.draw(drawable)
 }
 
 /**
@@ -229,6 +249,7 @@ export async function drawSVG(
  * @param {number} params.zoom - Current map zoom level for coordinate projection.
  * @param {(x: number) => number} params.xToPx - Function converting projected X coordinate to pixel value.
  * @param {(y: number) => number} params.yToPx - Function converting projected Y coordinate to pixel value.
+ * @param {{ remaining: number }} [params.dashBudget] - Dashes left for this request, shared by all lines.
  * @returns {string} SVG markup string representing the line or polygon.
  *
  * @throws Will return an empty string if the feature's coordinates are missing or contain fewer than two points.
@@ -238,11 +259,13 @@ export function lineToSVG({
   zoom,
   xToPx,
   yToPx,
+  dashBudget,
 }: {
   line: Polyline
   zoom: number
   xToPx: (x: number) => number
   yToPx: (y: number) => number
+  dashBudget?: { remaining: number }
 }): string {
   if (!line.coords || line.coords.length < 2) return ""
 
@@ -268,10 +291,26 @@ export function lineToSVG({
       .join(" ") +
     (line.type === "polygon" ? " Z" : "")
 
+  const dashes = line.strokeDasharray ?? []
   const dashArray =
-    Array.isArray(line.strokeDasharray) && line.strokeDasharray.length > 0
-      ? `stroke-dasharray="${line.strokeDasharray.join(",")}"`
-      : ""
+    dashes.length > 0 ? `stroke-dasharray="${dashes.join(",")}"` : ""
+
+  const patternLength = dashes.reduce((sum, dash) => sum + dash, 0)
+  if (dashBudget && patternLength > 0) {
+    let length = 0
+    for (let i = 1; i < points.length; i++) {
+      length += Math.hypot(
+        points[i][0] - points[i - 1][0],
+        points[i][1] - points[i - 1][1]
+      )
+    }
+    dashBudget.remaining -= (length / patternLength) * dashes.length
+    if (!(dashBudget.remaining >= 0)) {
+      throw new ValidationError(
+        `Too many dashes: strokeDasharray may produce at most ${MAX_DASHES_PER_REQUEST} dashes and gaps per request. Use longer dashes or a lower zoom.`
+      )
+    }
+  }
 
   return `
 <svg xmlns="http://www.w3.org/2000/svg">
@@ -383,70 +422,60 @@ export async function drawMarkers(
   width: number,
   height: number
 ): Promise<Buffer> {
-  const queue: Array<() => Promise<void>> = []
+  const overlays: OverlayOptions[] = []
 
-  let imageBuffer = baseImageBuffer
+  for (const marker of markers) {
+    if (!marker.coord) throw new Error("No marker coord")
 
-  markers.forEach((marker) => {
-    queue.push(async () => {
-      if (!marker.coord) throw new Error("No marker coord")
+    const top = Math.round(marker.coord[1])
+    const left = Math.round(marker.coord[0])
 
-      const top = Math.round(marker.coord[1])
-      const left = Math.round(marker.coord[0])
+    if (top < 0 || left < 0 || top > height || left > width) continue
 
-      if (top < 0 || left < 0 || top > height || left > width) return
+    const markerInstance = sharp(marker.imgData)
 
-      const markerInstance = await sharp(marker.imgData)
-
-      if (marker.width == null || marker.height == null) {
-        const metadata = await markerInstance.metadata()
-        if (
-          Number.isFinite(metadata.width) &&
-          Number.isFinite(metadata.height)
-        ) {
-          marker.setSize(metadata.width!, metadata.height!)
-        } else {
-          throw new Error(
-            `Cannot detect image size of marker ${marker.img}. Please define manually!`
-          )
-        }
-      }
-
-      if (
-        marker.drawWidth !== marker.width ||
-        marker.drawHeight !== marker.height
-      ) {
-        const validFitModes = new Set<keyof FitEnum>([
-          "cover",
-          "contain",
-          "fill",
-          "inside",
-          "outside",
-        ])
-        const fitMode: keyof FitEnum = validFitModes.has(
-          marker.resizeMode as keyof FitEnum
+    if (marker.width == null || marker.height == null) {
+      const metadata = await markerInstance.metadata()
+      if (Number.isFinite(metadata.width) && Number.isFinite(metadata.height)) {
+        marker.setSize(metadata.width!, metadata.height!)
+      } else {
+        throw new Error(
+          `Cannot detect image size of marker ${marker.img}. Please define manually!`
         )
-          ? (marker.resizeMode as keyof FitEnum)
-          : "cover"
-
-        const resizeData: ResizeOptions = { fit: fitMode }
-        if (marker.drawWidth !== marker.width)
-          resizeData.width = marker.drawWidth
-        if (marker.drawHeight !== marker.height)
-          resizeData.height = marker.drawHeight
-
-        await markerInstance.resize(resizeData)
       }
+    }
 
-      imageBuffer = await sharp(imageBuffer)
-        .composite([{ input: await markerInstance.toBuffer(), top, left }])
-        .toBuffer()
-    })
-  })
+    if (
+      marker.drawWidth !== marker.width ||
+      marker.drawHeight !== marker.height
+    ) {
+      const validFitModes = new Set<keyof FitEnum>([
+        "cover",
+        "contain",
+        "fill",
+        "inside",
+        "outside",
+      ])
+      const fitMode: keyof FitEnum = validFitModes.has(
+        marker.resizeMode as keyof FitEnum
+      )
+        ? (marker.resizeMode as keyof FitEnum)
+        : "cover"
 
-  await workOnQueue(queue)
+      const resizeData: ResizeOptions = { fit: fitMode }
+      if (marker.drawWidth !== marker.width) resizeData.width = marker.drawWidth
+      if (marker.drawHeight !== marker.height)
+        resizeData.height = marker.drawHeight
 
-  return imageBuffer
+      markerInstance.resize(resizeData)
+    }
+
+    overlays.push({ input: await markerInstance.toBuffer(), top, left })
+  }
+
+  if (overlays.length === 0) return baseImageBuffer
+
+  return sharp(baseImageBuffer).composite(overlays).toBuffer()
 }
 
 /**
@@ -493,46 +522,68 @@ export async function loadMarkers(
     }
   }
 
-  await Promise.all(
-    icons.map(async (icon) => {
-      if (isValidUrl(icon.file)) {
-        if (!isSafeOutboundUrl(icon.file)) {
-          logger.warn(`Blocked private/internal marker URL: ${icon.file}`)
-          throw new Error(`Blocked private/internal marker URL`)
-        }
-        const controller = new AbortController()
-        const timeoutId = setTimeout(() => controller.abort(), 10_000)
-        let response: SafeResponse
-        try {
-          response = await safeFetch(icon.file, {
-            signal: controller.signal,
-            maxBytes: 5 * 1024 * 1024,
-          })
-        } finally {
-          clearTimeout(timeoutId)
-        }
-        if (response.status >= 300 && response.status < 400) {
-          throw new Error(`Marker URL returned redirect, blocked for security`)
-        }
-        if (!response.ok)
-          throw new Error(`Failed to fetch image from ${icon.file}`)
-        const contentType = response.headers.get("content-type")
-        if (!contentType || !contentType.startsWith("image/")) {
-          throw new Error(`Marker URL did not return an image: ${icon.file}`)
-        }
-        const arrayBuffer = await response.arrayBuffer()
-        icon.data = await sharp(Buffer.from(arrayBuffer))
-          .resize(icon.width, icon.height)
-          .toBuffer()
-      } else {
-        const svgString = `
+  const fetchIcon = async (url: string): Promise<Buffer> => {
+    if (!isSafeOutboundUrl(url)) {
+      logger.warn(`Blocked private/internal marker URL: ${url}`)
+      throw new Error(`Blocked private/internal marker URL`)
+    }
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 10_000)
+    let response: SafeResponse
+    try {
+      response = await safeFetch(url, {
+        signal: controller.signal,
+        maxBytes: 5 * 1024 * 1024,
+      })
+    } finally {
+      clearTimeout(timeoutId)
+    }
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error(`Marker URL returned redirect, blocked for security`)
+    }
+    if (!response.ok) throw new Error(`Failed to fetch image from ${url}`)
+    const contentType = response.headers.get("content-type")
+    if (!contentType || !contentType.startsWith("image/")) {
+      throw new Error(`Marker URL did not return an image: ${url}`)
+    }
+    return Buffer.from(await response.arrayBuffer())
+  }
+
+  const fetched = new Map<string, Promise<Buffer>>()
+  const rendered = new Map<string, Promise<Buffer>>()
+
+  const renderIcon = async (icon: Icon, remote: boolean): Promise<Buffer> => {
+    if (remote) {
+      let source = fetched.get(icon.file)
+      if (!source) {
+        source = fetchIcon(icon.file)
+        fetched.set(icon.file, source)
+      }
+      return sharp(await source, { limitInputPixels: MAX_MARKER_INPUT_PIXELS })
+        .resize(icon.width, icon.height)
+        .toBuffer()
+    }
+
+    const svgString = `
           <svg xmlns="http://www.w3.org/2000/svg" width="${icon.width}" height="${icon.height}" viewBox="0 0 24 24">
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="${escapeXml(icon.color)}"/>
             <circle cx="12" cy="9" r="2.5" fill="white"/>
           </svg>
         `
-        icon.data = await sharp(Buffer.from(svgString)).toBuffer()
+    return sharp(Buffer.from(svgString)).toBuffer()
+  }
+
+  await Promise.all(
+    icons.map(async (icon) => {
+      const remote = isValidUrl(icon.file)
+      const source = remote ? { url: icon.file } : { color: icon.color }
+      const key = JSON.stringify([source, icon.width, icon.height])
+      let data = rendered.get(key)
+      if (!data) {
+        data = renderIcon(icon, remote)
+        rendered.set(key, data)
       }
+      icon.data = await data
     })
   )
 

@@ -118,7 +118,9 @@ export function parseBorderParam(
   // Handle object input (e.g. from JSON POST body)
   if (typeof param === "object") {
     return {
-      ...(param.width !== undefined && { width: param.width }),
+      ...((param.width || param.width === 0) && {
+        width: parseInt(String(param.width), 10),
+      }),
       ...(param.color !== undefined && { color: param.color }),
     }
   }

@@ -26,7 +26,7 @@ To run the container in detached mode:
 docker run -d \
   --name='docker-staticmaps' \
   -p '3000:3000' \
-  -e API_KEY="your_api_key" \
+  -e API_KEY="${API_KEY:?set API_KEY first}" \
   -e LOG_LEVEL="INFO" \
   -e TILE_CACHE_TTL=3600 \
   -e DISABLE_TILE_CACHE=false \
@@ -47,7 +47,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - API_KEY=your_api_key
+      - API_KEY=${API_KEY:?set API_KEY in your environment or .env file}
       - LOG_LEVEL=INFO
       - TILE_CACHE_TTL=3600
       - DISABLE_TILE_CACHE=false
@@ -55,6 +55,8 @@ services:
       - RATE_LIMIT_MS=60000
       - RATE_LIMIT_MAX=60
 ```
+
+Compose refuses to start until `API_KEY` is set, either in your shell or in a `.env` file next to the compose file. To run without authentication, remove that line.
 
 A Healthcheck endpoint is available at:
 

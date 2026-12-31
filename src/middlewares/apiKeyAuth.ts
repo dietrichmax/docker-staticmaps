@@ -4,9 +4,9 @@
  */
 
 import { Request, Response, NextFunction } from "express"
-import { timingSafeEqual } from "crypto"
 import logger from "../utils/logger"
 import AuthConfig from "./authConfig"
+import { safeEqual } from "../utils/security"
 
 /**
  * Express middleware to enforce API key authentication.
@@ -28,12 +28,7 @@ export function authenticateApiKey(
   if (!AuthConfig.requireAuth) return next()
 
   const key = AuthConfig.extractApiKey(req)
-  if (
-    key &&
-    AuthConfig.apiKey &&
-    key.length === AuthConfig.apiKey.length &&
-    timingSafeEqual(Buffer.from(key), Buffer.from(AuthConfig.apiKey))
-  )
+  if (key && AuthConfig.apiKey && safeEqual(key, AuthConfig.apiKey))
     return next()
 
   logger.warn(`Unauthorized access from IP=${req.ip}, API key=[REDACTED]`)

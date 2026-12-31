@@ -78,6 +78,23 @@ describe("Tile Cache", () => {
       }
     })
 
+    it("should bound the cache by total bytes, not just entry count", () => {
+      const chunk = Buffer.alloc(50 * 1024 * 1024)
+      for (const k of ["a", "b", "b", "c"]) setCachedTile(k, chunk)
+
+      expect(getCachedTile("a")).toBeUndefined()
+      expect(getCachedTile("b")).toBeDefined()
+      expect(getCachedTile("c")).toBeDefined()
+    })
+
+    it("should not flush the cache for an image larger than the cache", () => {
+      setCachedTile(key, value)
+      setCachedTile("huge", Buffer.alloc(129 * 1024 * 1024))
+
+      expect(getCachedTile("huge")).toBeUndefined()
+      expect(getCachedTile(key)).toBeDefined()
+    })
+
     it("should treat a tile as a miss once its TTL has passed", () => {
       jest.useFakeTimers()
       try {
@@ -156,6 +173,15 @@ describe("Tile Cache", () => {
       expect(key1).not.toBe(key2)
       expect(key1).toMatch(/^POST:\/api\/staticmaps:[a-f0-9]{64}$/)
       expect(key2).toMatch(/^POST:\/api\/staticmaps:[a-f0-9]{64}$/)
+    })
+
+    it("should not share a key between POST bodies that differ only in nested objects", () => {
+      const keyFor = (lat: number) =>
+        createCacheKeyFromRequest(
+          mockRequest("POST", "/", {}, { center: { lat, lon: 1 } })
+        )
+
+      expect(keyFor(10)).not.toBe(keyFor(20))
     })
 
     it("should handle large parameter sets without truncation", () => {
